@@ -844,7 +844,17 @@ document.addEventListener('change',function(e){ var t=e.target; if(!t.dataset) r
 });
 /* ===== Музыка: как на сайте — Сочинить / Свой текст / Минусовка ===== */
 var MZ=(function(){ try{ return JSON.parse(localStorage.getItem('mz'))||{}; }catch(e){ return {}; } })();
-['tab','shag','ideya','yazyk','zhanr','nastr','golos','tekst','nazv','stil','versiya','minus'].forEach(function(k,i){ if(MZ[k]==null) MZ[k]=[ 'sochinit',1,'','Русский','','','','','','','V6',''][i]; });
+['tab','shag','ideya','yazyk','zhanr','nastr','golos','tekst','nazv','stil','versiya','minus','dlina'].forEach(function(k,i){ if(MZ[k]==null) MZ[k]=[ 'sochinit',1,'','Русский','','','','','','','V6','','3'][i]; });
+/* Длина песни: текст сочиняется под выбранные минуты (песня длится, пока поются слова) */
+var MZ_DL=[['1','~1 мин'],['2','~2 мин'],['3','~3 мин'],['4','~4 мин']];
+var MZ_DLS={
+  '1':'[Куплет 1] — 4 строки, [Припев] — 4 строки, [Финал] — 2 строки. Всего около 10 строк, песня примерно на 1 минуту.',
+  '2':'[Куплет 1] — 6 строк, [Припев] — 4 строки, [Куплет 2] — 6 строк, [Припев] — 4 строки. Всего около 20 строк, песня примерно на 2 минуты.',
+  '3':'[Куплет 1] — 8 строк, [Припев] — 4 строки, [Куплет 2] — 8 строк, [Припев] — 4 строки, [Бридж] — 4 строки, [Припев] — 4 строки. Всего около 32 строк, песня примерно на 3 минуты.',
+  '4':'[Вступление] — 2 строки, [Куплет 1] — 8 строк, [Припев] — 4 строки, [Куплет 2] — 8 строк, [Припев] — 4 строки, [Куплет 3] — 8 строк, [Бридж] — 4 строки, [Припев] — 4 строки, [Финал] — 2 строки. Всего около 44 строк, песня примерно на 4 минуты.'};
+/* примерная длина по словам: ~5 с на строку + проигрыши */
+function mzDlinaTeksta(t){ var n=String(t||'').split('\n').filter(function(l){ l=l.trim(); return l && !/^\[.*\]$/.test(l); }).length; if(!n) return ''; var sek=Math.round(25+n*5), m=Math.floor(sek/60), c=sek%60; c=c<15?0:(c<45?30:60); if(c===60){ m++; c=0; } return 'Примерно '+(m?m+(c?',5':'')+' мин':'30 с')+' пения ('+n+' строк)'; }
+function mzDlinaHtml(){ var d=mzDlinaTeksta(MZ.tekst); return '<small class="pd" id="mz-dl">'+(d?d:'')+'</small>'; }
 var mzZhdu=false;
 function mzSohr(){ try{ localStorage.setItem('mz',JSON.stringify(MZ)); }catch(e){} }
 function mzTeksty(){ try{ return JSON.parse(localStorage.getItem('mz-teksty'))||[]; }catch(e){ return []; } }
@@ -962,13 +972,15 @@ function muzykaHtml(){
     if(MZ.shag===1){
       h+=mzMoiTeksty()+'<h3>О чём споём?</h3><label class="pl">О чём песня</label><textarea data-mz="ideya" style="min-height:110px" placeholder="Кому посвящена песня? Какие события, имена или чувства важно упомянуть?">'+esc(MZ.ideya)+'</textarea>'
         +'<div class="chips mzc">'+MZ_IDEI.map(function(v){return '<button data-act="mz-ideya" data-v="'+v+'">'+v+'</button>'}).join('')+'</div>'
+        +'<label class="pl">Длина песни</label>'+mzChips('dlina',MZ_DL)
         +mzZhanrNastr(false)
         +'<button class="btn a w" data-act="mz-sochinit"'+(mzZhdu?' disabled':'')+'>'+(mzZhdu?'Сочиняю текст…':'Сочинить текст')+'</button>'
         +'<div class="hint" style="margin-top:6px">Сначала ИИ напишет слова — вы сможете их поправить, потом выберете звучание. Сочинение и перевод текста тоже тратят немного кредитов.</div>';
     } else if(MZ.shag===2){
       h+='<label class="pl">Название</label><input type="text" data-mz="nazv" maxlength="80" value="'+esc(MZ.nazv)+'">'
         +'<label class="pl">Слова песни</label><textarea data-mz="tekst" style="min-height:280px">'+esc(MZ.tekst)+'</textarea>'
-        +'<small class="pd">Правьте как хотите. Разметка [Куплет], [Припев] помогает собрать песню.</small>'
+        +'<small class="pd">Правьте как хотите. Разметка [Куплет], [Припев] помогает собрать песню.</small>'+mzDlinaHtml()
+        +'<label class="pl">Длина для «Сочинить заново»</label>'+mzChips('dlina',MZ_DL)
         +'<div class="ry mzr"><button data-act="mz-tsohr">Сохранить текст</button><button data-act="mz-sochinit"'+(mzZhdu?' disabled':'')+'>'+(mzZhdu?'Сочиняю…':'Сочинить заново')+'</button></div>'
         +mzYazykZametka()+'<button class="btn a w" data-act="mz-shag" data-v="3">Дальше: звучание</button>';
     } else {
@@ -977,7 +989,7 @@ function muzykaHtml(){
     }
   } else if(MZ.tab==='svoy'){
     h+=mzMoiTeksty()+'<label class="pl">Название</label><input type="text" data-mz="nazv" maxlength="80" value="'+esc(MZ.nazv)+'" placeholder="Название песни">'
-      +'<label class="pl">Ваш текст песни</label><textarea data-mz="tekst" style="min-height:220px" placeholder="[Куплет]&#10;…&#10;&#10;[Припев]&#10;…">'+esc(MZ.tekst)+'</textarea>'
+      +'<label class="pl">Ваш текст песни</label><textarea data-mz="tekst" style="min-height:220px" placeholder="[Куплет]&#10;…&#10;&#10;[Припев]&#10;…">'+esc(MZ.tekst)+'</textarea>'+mzDlinaHtml()
       +'<div class="ry mzr"><button data-act="mz-tsohr">Сохранить текст</button></div>'
       +mzZhanrNastr(false)+mzZvuk('Создать песню');
   } else if(MZ.tab==='vokal'||MZ.tab==='kaver'||MZ.tab==='prodlit'){
@@ -1082,7 +1094,7 @@ function mzSochinit(){
   if(!MZ.ideya.trim() && MZ.shag===1){ toast('Напишите, о чём песня'); return; }
   if(mzZhdu) return; mzZhdu=true;
   var zap='Напиши текст песни на языке: '+MZ.yazyk+'. Тема: '+(MZ.ideya||'свободная')+'.'+(MZ.zhanr?' Жанр: '+MZ.zhanr+'.':'')+(MZ.nastr?' Настроение: '+MZ.nastr+'.':'')
-    +' Структура: [Куплет 1], [Припев], [Куплет 2], [Припев], [Бридж], [Припев]. Строки короткие, с рифмой, удобные для пения, без мата.'
+    +' Структура и объём строго такие: '+(MZ_DLS[MZ.dlina]||MZ_DLS['3'])+' Не добавляй лишних частей и не сокращай. Строки короткие, с рифмой, удобные для пения, без мата.'
     +' Ответ строго в формате: первая строка «Название: …», дальше пустая строка и сам текст с разметкой в квадратных скобках. Без пояснений.';
   P.chat('claude-sonnet-5-5', JSON.stringify([{role:'user',content:zap}]));
   redraw();
@@ -1108,7 +1120,7 @@ function mzPesnya(){
   });
 }
 /* «Повторить»: форма запоминается при запуске и подставляется обратно — всё можно поменять перед новым запуском */
-var MZ_FORMA=['tab','shag','ideya','yazyk','zhanr','nastr','golos','tekst','nazv','stil','versiya','minus','mNazv','zvSel','zvTab','ist','kNazv','kTekst','pTekst','sek','vNazv','vStil','kStil','pStil','pNazv'];
+var MZ_FORMA=['dlina','tab','shag','ideya','yazyk','zhanr','nastr','golos','tekst','nazv','stil','versiya','minus','mNazv','zvSel','zvTab','ist','kNazv','kTekst','pTekst','sek','vNazv','vStil','kStil','pStil','pNazv'];
 function mzZapusk(model, inp, nm, prompt){
   var f={}; MZ_FORMA.forEach(function(k){ if(MZ[k]!=null) f[k]=MZ[k]; });
   if(P.zapuskModelForma) P.zapuskModelForma(model, JSON.stringify(inp), nm, 'muzyka', prompt, JSON.stringify(f));
@@ -1121,7 +1133,7 @@ function mzParametry(x,y){
   var v=x.vhod||{}, f=x.forma||{}, h=[];
   function st(n,z){ if(z) h.push('<div class="mzpr"><small>'+n+'</small><span>'+esc(String(z))+'</span></div>'); }
   st('Название', v.title||(y&&y.title)); st('Стиль', v.style||(y&&y.stil)); st('Голос', MZ_GOLOS[v.vocal_gender]||(f.golos===''?'Авто':''));
-  st('Версия', MZ_VERS[v.model]||v.model); st('Язык', f.yazyk); st('Звучание', (f.zvSel||[]).map(function(z){return z.n}).join(', '));
+  st('Версия', MZ_VERS[v.model]||v.model); st('Язык', f.yazyk); if(f.tab==='sochinit'&&f.dlina) st('Длина текста', '~'+f.dlina+' мин'); st('Звучание', (f.zvSel||[]).map(function(z){return z.n}).join(', '));
   if(v.instrumental) st('Вокал','без пения'); if(v.continue_at) st('Продолжено с секунды', v.continue_at);
   var tx=v.lyrics||(y&&y.tekst)||'';
   return (h.length||tx)?'<details class="mzd mzpar"><summary>Текст и параметры</summary>'+h.join('')+(tx?'<div class="pltx">'+esc(tx).replace(/\n/g,'<br>')+'</div>':'')+'</details>':'';
@@ -1152,7 +1164,7 @@ function mzKlik(d){
   var a=d.act;
   if(a==='mz-tab'){ MZ.tab=d.v; mzSohr(); redraw(); return true; }
   if(a==='mz-shag'){ var s=+d.v; if(s>1&&!MZ.tekst){ toast('Сначала сочините текст'); return true; } MZ.shag=s; mzSohr(); redraw(); return true; }
-  if(a==='mz-v'){ var mf=d.mf; MZ[mf]=(MZ[mf]===d.v&&mf!=='versiya'&&mf!=='yazyk'&&mf!=='golos')?'':d.v; /* жанр, настроение и язык больше не стирают «Свой стиль» */ if(mf==='yazyk'&&MZ.tekst&&mzYazykPoTekstu(MZ.tekst)&&mzYazykPoTekstu(MZ.tekst)!==MZ.yazyk) toast('Слова на другом языке — нажмите «Перевести текст»'); if(mf==='golos') MZ.zvSel=zvVybrano().filter(function(y){return y.id.indexOf('vokal')!==0}); /* голос выбирается в одном месте: «Кто поёт» снимает чип из «Вокала» */ mzSohr(); redraw(); return true; }
+  if(a==='mz-v'){ var mf=d.mf; MZ[mf]=(MZ[mf]===d.v&&mf!=='versiya'&&mf!=='yazyk'&&mf!=='golos'&&mf!=='dlina')?'':d.v; /* жанр, настроение и язык больше не стирают «Свой стиль» */ if(mf==='yazyk'&&MZ.tekst&&mzYazykPoTekstu(MZ.tekst)&&mzYazykPoTekstu(MZ.tekst)!==MZ.yazyk) toast('Слова на другом языке — нажмите «Перевести текст»'); if(mf==='golos') MZ.zvSel=zvVybrano().filter(function(y){return y.id.indexOf('vokal')!==0}); /* голос выбирается в одном месте: «Кто поёт» снимает чип из «Вокала» */ mzSohr(); redraw(); return true; }
   if(a==='mz-sochinit'){ mzSochinit(); return true; }
   if(a==='mz-op'){ mzOp(); return true; }
   if(a==='mz-f'){ MZ.fF=d.v; mzSohr(); redraw(); return true; }
@@ -1175,7 +1187,7 @@ function mzKlik(d){
   if(a==='mz-tdel'){ sprosit('Убрать этот текст из сохранённых в телефоне? На сайте он останется.', function(){ var u=mzTeksty().filter(function(q){return q.id===d.id})[0]; if(u&&u.sayt){ MZ.ubrSayt=(MZ.ubrSayt||[]).concat([u.sayt]).slice(-300); mzSohr(); } mzTekstySohr(mzTeksty().filter(function(q){return q.id!==d.id})); redraw(); }); return true; }
   return false;
 }
-document.addEventListener('input',function(e){ var t=e.target; if(t.dataset&&t.dataset.mz){ MZ[t.dataset.mz]=t.value; mzSohr(); } });
+document.addEventListener('input',function(e){ var t=e.target; if(t.dataset&&t.dataset.mz){ MZ[t.dataset.mz]=t.value; mzSohr(); if(t.dataset.mz==='tekst'){ var dl=document.getElementById('mz-dl'); if(dl){ var dd=mzDlinaTeksta(t.value); dl.textContent=dd?dd:''; } } } });
 document.addEventListener('toggle',function(e){ var t=e.target; if(t.dataset&&t.dataset.dk){ MZ[t.dataset.dk]=t.open; mzSohr(); } },true);
 
 var virX=null, virZ=null;

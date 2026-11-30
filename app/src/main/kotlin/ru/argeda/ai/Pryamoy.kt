@@ -370,6 +370,63 @@ class Pryamoy(private val a: MainActivity, private val view: WebView) {
 
         @JavascriptInterface fun zadachi(): String = this@Pryamoy.zadachi().toString()
 
+        /** Several songs at once: removes the chosen variants (by url) from the phone's list.
+         *  A task whose variants are all removed goes away. The list before the removal is kept
+         *  for "Вернуть", and every removed song is also kept in a hidden backup ("korz"). */
+        @JavascriptInterface fun ubratPesni(json: String?): Int {
+            val urls = HashSet<String>()
+            try { val a = JSONArray(json ?: "[]"); for (i in 0 until a.length()) a.optString(i).takeIf { it.isNotEmpty() }?.let { urls.add(it) } } catch (e: Exception) { return 0 }
+            if (urls.isEmpty()) return 0
+            synchronized(lock) {
+                val z = this@Pryamoy.zadachi(); val o = JSONArray(); var n = 0
+                val korz = try { JSONArray(p.getString("korz", "[]")) } catch (e: Exception) { JSONArray() }
+                for (i in 0 until z.length()) {
+                    val x = z.optJSONObject(i) ?: continue
+                    if (x.optString("tip") != "muzyka") { o.put(x); continue }
+                    val tr = x.optJSONArray("treki"); val us = x.optJSONArray("urls")
+                    val tr2 = JSONArray(); val us2 = JSONArray(); var ubrano = 0
+                    if (tr != null) for (j in 0 until tr.length()) { val t = tr.optJSONObject(j) ?: continue; if (urls.contains(t.optString("url"))) ubrano++ else tr2.put(t) }
+                    if (us != null) for (j in 0 until us.length()) { val u = us.optString(j); if (urls.contains(u)) { if (tr == null || tr.length() == 0) ubrano++ } else us2.put(u) }
+                    if (ubrano == 0) { o.put(x); continue }
+                    n += ubrano
+                    korz.put(JSONObject().put("t", System.currentTimeMillis()).put("x", x))
+                    val ostalos = if (tr != null && tr.length() > 0) tr2.length() else us2.length()
+                    if (ostalos > 0) {
+                        val y = JSONObject(x.toString())
+                        if (tr != null) y.put("treki", tr2)
+                        if (us != null) y.put("urls", us2)
+                        o.put(y)
+                    }
+                }
+                if (n == 0) return 0
+                val k2 = JSONArray(); for (i in maxOf(0, korz.length() - 100) until korz.length()) k2.put(korz.opt(i))
+                p.edit().putString("zOtmena", z.toString()).putString("korz", k2.toString()).apply()
+                sohranitZadachi(o)
+                return n
+            }
+        }
+
+        /** Undo the last removal: songs come back, anything created since stays. */
+        @JavascriptInterface fun vernutPesni(): Boolean {
+            synchronized(lock) {
+                val s = try { JSONArray(p.getString("zOtmena", null) ?: return false) } catch (e: Exception) { return false }
+                val cur = this@Pryamoy.zadachi(); val poId = HashMap<String, JSONObject>()
+                for (i in 0 until cur.length()) cur.optJSONObject(i)?.let { poId[it.optString("id")] = it }
+                val o = JSONArray(); val bylo = HashSet<String>()
+                for (i in 0 until s.length()) {
+                    val x = s.optJSONObject(i) ?: continue; val id = x.optString("id"); bylo.add(id)
+                    val c = poId[id]
+                    val nx = x.optJSONArray("treki")?.length() ?: 0; val nc = c?.optJSONArray("treki")?.length() ?: -1
+                    val ux = x.optJSONArray("urls")?.length() ?: 0; val uc = c?.optJSONArray("urls")?.length() ?: -1
+                    o.put(if (c != null && nc >= nx && uc >= ux) c else x)
+                }
+                for (i in 0 until cur.length()) { val c = cur.optJSONObject(i) ?: continue; if (!bylo.contains(c.optString("id"))) o.put(c) }
+                p.edit().remove("zOtmena").apply()
+                sohranitZadachi(o)
+                return true
+            }
+        }
+
         @JavascriptInterface fun ubrat(id: String?) {
             synchronized(lock) {
                 val z = this@Pryamoy.zadachi(); val o = JSONArray()

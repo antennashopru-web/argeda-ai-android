@@ -373,7 +373,14 @@ class Pryamoy(private val a: MainActivity, private val view: WebView) {
         /** Several songs at once: removes the chosen variants (by url) from the phone's list.
          *  A task whose variants are all removed goes away. The list before the removal is kept
          *  for "Вернуть", and every removed song is also kept in a hidden backup ("korz"). */
-        @JavascriptInterface fun ubratPesni(json: String?): Int {
+        @JavascriptInterface fun ubratPesni(json: String?): Int = ubratUrly(json, true)
+
+        /** «Мои файлы»: any results (pictures, videos, songs, voice) by url, same backup and «Вернуть» as songs. */
+        @JavascriptInterface fun ubratRezultaty(json: String?): Int = ubratUrly(json, false)
+
+        @JavascriptInterface fun vernutRezultaty(): Boolean = vernutPesni()
+
+        private fun ubratUrly(json: String?, tolkoMuzyka: Boolean): Int {
             val urls = HashSet<String>()
             try { val a = JSONArray(json ?: "[]"); for (i in 0 until a.length()) a.optString(i).takeIf { it.isNotEmpty() }?.let { urls.add(it) } } catch (e: Exception) { return 0 }
             if (urls.isEmpty()) return 0
@@ -382,7 +389,7 @@ class Pryamoy(private val a: MainActivity, private val view: WebView) {
                 val korz = try { JSONArray(p.getString("korz", "[]")) } catch (e: Exception) { JSONArray() }
                 for (i in 0 until z.length()) {
                     val x = z.optJSONObject(i) ?: continue
-                    if (x.optString("tip") != "muzyka") { o.put(x); continue }
+                    if (tolkoMuzyka && x.optString("tip") != "muzyka") { o.put(x); continue }
                     val tr = x.optJSONArray("treki"); val us = x.optJSONArray("urls")
                     val tr2 = JSONArray(); val us2 = JSONArray(); var ubrano = 0
                     if (tr != null) for (j in 0 until tr.length()) { val t = tr.optJSONObject(j) ?: continue; if (urls.contains(t.optString("url"))) ubrano++ else tr2.put(t) }
@@ -430,7 +437,10 @@ class Pryamoy(private val a: MainActivity, private val view: WebView) {
         @JavascriptInterface fun ubrat(id: String?) {
             synchronized(lock) {
                 val z = this@Pryamoy.zadachi(); val o = JSONArray()
-                for (i in 0 until z.length()) { val x = z.optJSONObject(i); if (x != null && id != x.optString("id")) o.put(x) }
+                val korz = try { JSONArray(p.getString("korz", "[]")) } catch (e: Exception) { JSONArray() }
+                for (i in 0 until z.length()) { val x = z.optJSONObject(i) ?: continue; if (id != x.optString("id")) o.put(x) else korz.put(JSONObject().put("t", System.currentTimeMillis()).put("x", x)) }
+                val k2 = JSONArray(); for (i in maxOf(0, korz.length() - 100) until korz.length()) k2.put(korz.opt(i))
+                p.edit().putString("korz", k2.toString()).apply()
                 sohranitZadachi(o)
             }
         }

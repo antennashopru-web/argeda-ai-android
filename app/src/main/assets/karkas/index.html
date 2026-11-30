@@ -227,7 +227,7 @@ details[open] summary{margin-bottom:12px}
 .mzpi{display:flex;gap:6px;margin-top:8px}.mzpi input{flex:1;min-width:0}.mzpi button{font-weight:700;padding:0 14px;border-radius:11px;border:0;background:#ff8a3c;color:#fff}
 .mzvse{display:flex;gap:8px;margin:10px 0 4px}.mzvse .btn{flex:1;display:flex;align-items:center;justify-content:center;gap:6px}.mzvse svg{width:18px;height:18px}
 .plk4{margin-top:-6px}.plk4 button{gap:6px;display:flex;align-items:center;justify-content:center;font-size:13.5px}.plk4 svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2}
-.trd{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.trd button.izb{color:#ff8a3c}.trd button{font-size:12.5px;font-weight:700;padding:7px 11px;border-radius:11px;background:var(--knopka);color:var(--tekst);border:0}
+/* выбор нескольких песен */.mzmh{display:flex;align-items:center;justify-content:space-between;gap:8px}.mzmh h3{margin-bottom:0}.mzmh button{font-size:13px;font-weight:700;padding:8px 13px;border-radius:11px;background:var(--knopka);color:var(--tekst);border:1px solid var(--liniya)}.trm{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}.trk.vyb .trm{display:flex;align-items:center;gap:10px;text-align:left}.trk.sel{border-color:#e5484d;background:rgba(229,72,77,.08)}.chk{width:26px;height:26px;border-radius:50%;border:2px solid var(--slab);display:grid;place-items:center;flex:none;margin-left:auto;color:#fff;font-size:15px;font-weight:900;line-height:1}.chk.on{background:#e5484d;border-color:#e5484d}#mzvb{position:fixed;left:12px;right:12px;bottom:92px;z-index:7;max-width:520px;margin:0 auto;display:none;align-items:center;gap:6px;padding:10px;background:var(--panel);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--liniya);border-radius:18px}body.mz-vyb #mzvb{display:flex}body.mz-vyb .toast{bottom:160px}body.mz-vyb #plmini{display:none!important}body.mz-vyb .mz{padding-bottom:84px}#mzvb b{flex:1;min-width:0;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#mzvb button{font-size:13px;font-weight:700;padding:9px 11px;border-radius:11px;background:var(--knopka);color:var(--tekst);border:0;flex:none}#mzvb .ud{background:#e5484d;color:#fff}#mzvb .ud:disabled{opacity:.4}#snek{position:fixed;left:12px;right:12px;bottom:92px;z-index:8;max-width:520px;margin:0 auto;display:none;align-items:center;gap:10px;padding:12px 14px;background:var(--toast);color:#fff;border-radius:14px;font-size:14px}#snek.on{display:flex}#snek span{flex:1}#snek button{background:transparent;border:0;color:#ffb070;font-weight:800;font-size:14px;padding:4px 6px}.trd{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.trd button.izb{color:#ff8a3c}.trd button{font-size:12.5px;font-weight:700;padding:7px 11px;border-radius:11px;background:var(--knopka);color:var(--tekst);border:0}
 .chat .mkop{align-self:flex-start;margin:-2px 0 4px}
 .zv{border:1px solid var(--liniya);border-radius:18px;padding:14px;background:var(--pov1);margin:12px 0}.zvh b{display:block;font-size:17px}.zvh small{display:block;color:var(--tekst3);font-size:12.5px;margin:2px 0 10px}
 .zvt{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}.zvt::-webkit-scrollbar{display:none}.zvt button{flex:1 1 auto;padding:8px 14px;border-radius:12px;border:1px solid var(--liniya);background:var(--knopka);font-weight:700;font-size:13px}.zvt button.on{border-color:#ff9a3c;background:rgba(255,154,60,.16)}
@@ -248,6 +248,8 @@ details[open] summary{margin-bottom:12px}
   <button data-go="kabinet"><span class="ik"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></span>Кабинет</button>
 </nav>
 <div class="toast" id="toast"></div>
+<div id="mzvb"></div>
+<div id="snek"></div>
 <div id="pros"></div>
 <div id="dlg"></div>
 <input type="file" id="pz-fayl" style="display:none">
@@ -619,6 +621,8 @@ function plRis(){
 function plTrekHtml(x){
   var tr=plTreki(x); if(!tr.length) return '';
   var t=plTek();
+  if(MZV.on&&x.tip==='muzyka') return tr.map(function(y){ var on=!!MZV.sel[y.url];
+    return '<div class="trk vyb'+(on?' sel':'')+'" data-u="'+esc(y.url)+'"><button class="trm" data-act="mz-vyb" data-u="'+esc(y.url)+'">'+plObl(y,'plo')+'<span class="plt"><b>'+esc(y.title)+'</b><small>Вариант '+y.n+(y.dur?' · '+plVremya(y.dur):'')+'</small></span><span class="chk'+(on?' on':'')+'">'+(on?'✓':'')+'</span></button></div>'; }).join('');
   return tr.map(function(y){ var on=t&&t.url===y.url, a=' data-tid="'+esc(x.id)+'" data-aid="'+esc(y.audioId)+'" data-dur="'+(y.dur||0)+'" data-nm="'+esc(y.title)+'"';
     return '<div class="trk'+(on?' on':'')+'" data-u="'+esc(y.url)+'"><button class="trm" data-act="pl-igrat" data-u="'+esc(y.url)+'">'+plObl(y,'plo')+'<span class="plt"><b>'+esc(y.title)+'</b><small>Вариант '+y.n+(y.dur?' · '+plVremya(y.dur):'')+'</small></span><span class="trp">'+(on&&!plA.paused?IKP.pause:IKP.play)+'</span></button>'
       +'<div class="trd"><button data-act="mz-izb" data-u="'+esc(y.url)+'" class="'+((MZ.izb||[]).indexOf(y.url)>=0?'izb':'')+'">'+((MZ.izb||[]).indexOf(y.url)>=0?'★':'☆')+'</button><button data-act="pz-skachat" data-u="'+esc(y.url)+'" data-m="audio/mpeg">Сохранить</button><button data-act="mz-podel" data-u="'+esc(y.url)+'" data-nm="'+esc(y.title)+'">Отправить</button><button data-act="mz-pereim" data-u="'+esc(y.url)+'">Переименовать</button>'+(y.audioId?'<button data-act="mz-ist" data-op="prodlit"'+a+'>Продлить</button><button data-act="mz-ist" data-op="kaver"'+a+'>Кавер</button>':'')+(x.tip==='muzyka'?'<button data-act="mz-povtor"'+a+'>Повторить</button>':'')+'</div>'+(MZ.pereim===y.url?'<div class="mzpi"><input type="text" id="mz-pi" maxlength="60" value="'+esc(y.title)+'"><button data-act="mz-pereim-ok" data-u="'+esc(y.url)+'">Готово</button></div>':'')+(x.tip==='muzyka'?mzParametry(x,y):'')+'</div>'; }).join('');
@@ -657,6 +661,7 @@ function pzKarta(x){
       +(m==='image/jpeg'?'<button data-act="pz-izm"'+a+'>Изменить</button><button data-act="pz-fon"'+a+'>Убрать фон</button><button data-act="pz-chetko"'+a+'>Чётче</button>':'')+'</div>';
   });
   if(!muz) h+=pzParametry(x);
+  if(muz&&MZV.on) return h+'</div>';
   var mozhno=x.st!=='idet'&&(x.vhod||x.prompt);
   h+='<div class="ry">'+(mozhno?(muz?'<button data-act="mz-povtor" data-tid="'+esc(x.id)+'" data-aid="">Повторить</button>':'<button data-act="pz-povtor" data-id="'+esc(x.id)+'">Повторить</button>'):'')+(x.st!=='idet'?'<button data-act="pz-ubrat" data-id="'+esc(x.id)+'">Убрать</button>':'')+'</div></div>';
   return h;
@@ -842,6 +847,53 @@ document.addEventListener('change',function(e){ var t=e.target; if(!t.dataset) r
   if(t.dataset.act2==='chatm'){ pzChatM=t.value; }
   if(t.id==='pz-fayl'){ var fs=[].slice.call(t.files||[]); t.value=''; pzVybrany(fs); }
 });
+/* ===== Музыка: выбрать несколько песен и удалить одним действием ===== */
+var MZV={on:false,sel:{}};
+function mzVybN(){ return Object.keys(MZV.sel).length; }
+function mzVybBar(){
+  var b=document.getElementById('mzvb'), on=MZV.on&&cur==='razdel'&&curK==='muzyka';
+  document.body.classList.toggle('mz-vyb',on); if(!b) return; if(!on){ b.innerHTML=''; return; }
+  var n=mzVybN(), vs=mzVidimye(), vse=vs.length&&vs.every(function(t){return MZV.sel[t.url]});
+  b.innerHTML='<b>Выбрано: '+n+'</b><button data-act="mz-vyb-vse">'+(vse?'Снять все':'Выбрать все')+'</button><button class="ud" data-act="mz-vyb-ud"'+(n?'':' disabled')+'>Удалить</button><button data-act="mz-vyb-x" aria-label="Отмена">✕</button>';
+}
+function mzVybVkl(url){ MZV.on=true; MZV.sel={}; if(url) MZV.sel[url]=1; snekSkryt(); redraw(); mzVybBar(); }
+function mzVybVyhod(){ if(!MZV.on) return; MZV.on=false; MZV.sel={}; mzVybBar(); }
+function mzSlovo(n){ var a=n%10, b=n%100; return (a===1&&b!==11)?'песню':(a>=2&&a<=4&&(b<12||b>14))?'песни':'песен'; }
+function mzVybKlik(d){
+  var a=d.act;
+  if(a==='mz-vyb-start'){ mzVybVkl(null); return; }
+  if(a==='mz-vyb-x'){ mzVybVyhod(); redraw(); return; }
+  if(a==='mz-vyb'){ if(MZV.sel[d.u]) delete MZV.sel[d.u]; else MZV.sel[d.u]=1; redraw(); mzVybBar(); return; }
+  if(a==='mz-vyb-vse'){ var vs=mzVidimye(), vse=vs.length&&vs.every(function(t){return MZV.sel[t.url]}); MZV.sel={}; if(!vse) vs.forEach(function(t){ MZV.sel[t.url]=1; }); redraw(); mzVybBar(); return; }
+  if(a==='mz-vyb-ud'){ var n=mzVybN(); if(!n) return;
+    sprosit('Удалить '+n+' '+mzSlovo(n)+' из приложения? Файлы, которые вы раньше сохранили в телефон кнопкой «Сохранить», останутся в папке «ARGEDA AI».',function(){ mzUdalit(Object.keys(MZV.sel)); }); return; }
+}
+function mzUdalit(urls){
+  if(!P||!P.ubratPesni){ toast('Обновите приложение'); return; }
+  var n=0; try{ n=P.ubratPesni(JSON.stringify(urls)); }catch(e){}
+  if(!n){ toast('Не получилось удалить, попробуйте ещё раз'); return; }
+  var tek=plTek(), set={}; urls.forEach(function(u){ set[u]=1; });
+  if(PL.q.length){ var nq=PL.q.filter(function(t){ return !set[t.url]; });
+    if(tek&&set[tek.url]){ plA.pause(); try{ plA.removeAttribute('src'); plA.load(); }catch(e){} PL.q=nq; PL.i=-1; PL.polnyy=false; }
+    else { PL.q=nq; PL.i=tek?nq.indexOf(tek):-1; }
+    plRis(); }
+  MZV.on=false; MZV.sel={}; mzVybBar(); redraw();
+  var a10=n%10, a100=n%100; snekPokaz((a10===1&&a100!==11?'Удалена ':'Удалено ')+n+' '+(a10===1&&a100!==11?'песня':mzSlovo(n)));
+}
+function mzVernut(){ snekSkryt(); var ok=false; try{ ok=P&&P.vernutPesni&&P.vernutPesni(); }catch(e){} toast(ok?'Песни вернулись':'Уже нечего вернуть'); redraw(); }
+function snekPokaz(t){ var e=document.getElementById('snek'); if(!e) return; e.innerHTML='<span>'+esc(t)+'</span><button data-act="mz-vernut">Вернуть</button>'; e.classList.add('on'); clearTimeout(e._t); e._t=setTimeout(snekSkryt,8000); }
+function snekSkryt(){ var e=document.getElementById('snek'); if(e){ e.classList.remove('on'); clearTimeout(e._t); } }
+/* долгое нажатие на песню — сразу режим выбора с этой песней */
+(function(){ var tm=null, x0=0, y0=0, glush=false;
+  document.addEventListener('pointerdown',function(e){ if(MZV.on||cur!=='razdel'||curK!=='muzyka') return; var b=e.target.closest('.trk .trm[data-act="pl-igrat"]'); if(!b) return;
+    x0=e.clientX; y0=e.clientY; clearTimeout(tm); var u=b.dataset.u; tm=setTimeout(function(){ tm=null; glush=true; setTimeout(function(){ glush=false; },800); mzVybVkl(u); },550); },true);
+  function stop(){ clearTimeout(tm); tm=null; }
+  document.addEventListener('pointerup',stop,true); document.addEventListener('pointercancel',stop,true);
+  document.addEventListener('pointermove',function(e){ if(tm&&(Math.abs(e.clientX-x0)>10||Math.abs(e.clientY-y0)>10)) stop(); },true);
+  document.addEventListener('click',function(e){ if(glush){ glush=false; e.stopPropagation(); e.preventDefault(); } },true);
+  document.addEventListener('contextmenu',function(e){ if(e.target.closest&&e.target.closest('.trk')) e.preventDefault(); });
+})();
+
 /* ===== Музыка: как на сайте — Сочинить / Свой текст / Минусовка ===== */
 var MZ=(function(){ try{ return JSON.parse(localStorage.getItem('mz'))||{}; }catch(e){ return {}; } })();
 ['tab','shag','ideya','yazyk','zhanr','nastr','golos','tekst','nazv','stil','versiya','minus','dlina'].forEach(function(k,i){ if(MZ[k]==null) MZ[k]=[ 'sochinit',1,'','Русский','','','','','','','V6','','3'][i]; });
@@ -1004,9 +1056,10 @@ function muzykaHtml(){
   }
   var z=pzList().filter(function(x){return x.tip==='muzyka'}).reverse(), vse=z.length, ff=MZ.fF||'vse';
   z=mzFiltr(z);
-  h+='<h3 id="mz-moya">Моя музыка</h3>'+(vse?'<input type="text" class="zvq" data-fq="1" placeholder="Название, слова или стиль" value="'+esc(MZ.fQ||'')+'">'
+  var gotovyh=z.some(function(x){return plTreki(x).length});
+  h+='<div class="mzmh"><h3 id="mz-moya">Моя музыка</h3>'+(gotovyh?(MZV.on?'<button data-act="mz-vyb-x">Готово</button>':'<button data-act="mz-vyb-start">Выбрать</button>'):'')+'</div>'+(MZV.on?'<div class="hint">Отметьте песни, которые нужно удалить. Можно выбрать сразу все.</div>':'')+(vse?'<input type="text" class="zvq" data-fq="1" placeholder="Название, слова или стиль" value="'+esc(MZ.fQ||'')+'">'
     +'<div class="chips mzc">'+[['vse','Все'],['pesni','Песни'],['minus','Минусы'],['izb','★ Избранное']].map(function(t){return '<button data-act="mz-f" data-v="'+t[0]+'" class="'+(ff===t[0]?'on':'')+'">'+t[1]+'</button>'}).join('')+'</div>':'')
-    +(z.length?'<div class="mzvse"><button class="btn a" data-act="mz-vse">'+IKP.play+' Слушать все</button><button class="btn b" data-act="mz-vse" data-v="shuf">'+IKP.shuf+' Вперемешку</button></div>':'')
+    +(z.length&&!MZV.on?'<div class="mzvse"><button class="btn a" data-act="mz-vse">'+IKP.play+' Слушать все</button><button class="btn b" data-act="mz-vse" data-v="shuf">'+IKP.shuf+' Вперемешку</button></div>':'')
     +(vse&&!z.length?'<div class="empty">Ничего не нашлось.</div>':'')+(z.length?z.slice(0,20).map(mzKartaTrekov).join(''):'<div class="empty">Здесь будут ваши песни.</div>');
   h+='<button class="btn b w" data-act="mz-studiya" style="margin-top:14px">Все настройки модели (Студия)</button></div>';
   return h;
@@ -1160,6 +1213,8 @@ function mzPovtorit(id, aid){
   toast('Всё как в той песне — поменяйте что нужно и нажмите «Создать»');
 }
 function mzKlik(d){
+  if(d.act&&d.act.indexOf('mz-vyb')===0){ mzVybKlik(d); return true; }
+  if(d.act==='mz-vernut'){ mzVernut(); return true; }
   if(d.act==='mz-povtor'){ mzPovtorit(d.tid, d.aid); return true; }
   if(d.act==='mz-perevod'){ mzPerevesti(); return true; }
   var a=d.act;
@@ -1338,6 +1393,7 @@ var cur='glavnaya', curK=null, prev=null;
 function show(name,k){
   if(cur!=='razdel' && !(cur==='pryamoy'&&pzNazad)) prev=cur;
   if(name!=='pryamoy') pzNazad=null;
+  if(!(name==='razdel'&&k==='muzyka')) mzVybVyhod();
   cur=name; curK=k||null;
   var a=document.getElementById('app');
   a.innerHTML = name==='razdel' ? S.razdel(k) : S[name]();

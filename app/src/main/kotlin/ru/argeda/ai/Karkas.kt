@@ -29,7 +29,7 @@ import java.net.URL
 class Karkas(private val a: MainActivity, val view: WebView) {
     companion object {
         const val HOST = "ai.argeda.ru"
-        private const val MAX_FILES = 100
+        private const val MAX_FILES = 300
         private const val MAX_PAGES = 12
         private val NE_SOHRANYAT = arrayOf("/api", "/vhod", "/oplata", "/registratsiya", "/vyhod", "/admin")
 
@@ -37,6 +37,21 @@ class Karkas(private val a: MainActivity, val view: WebView) {
             val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager?
             cm == null || cm.activeNetwork != null
         } catch (e: Exception) { true }
+
+        /** A file saved without a proper type (CDN answers "application/octet-stream"): guess it by the name. */
+        fun tipPoImeni(mime: String?, name: String?): String {
+            val m = mime?.lowercase() ?: ""
+            if (m.isNotEmpty() && m != "application/octet-stream" && m != "binary/octet-stream") return mime!!
+            val ext = (name ?: "").substringBefore('?').substringAfterLast('.', "").lowercase()
+            return when (ext) {
+                "jpg", "jpeg" -> "image/jpeg"; "png" -> "image/png"; "webp" -> "image/webp"; "gif" -> "image/gif"; "heic" -> "image/heic"
+                "mp4", "m4v" -> "video/mp4"; "mov" -> "video/quicktime"; "webm" -> "video/webm"
+                "mp3" -> "audio/mpeg"; "wav" -> "audio/wav"; "m4a" -> "audio/mp4"; "ogg" -> "audio/ogg"; "flac" -> "audio/flac"
+                "pdf" -> "application/pdf"; "txt" -> "text/plain"; "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                "doc" -> "application/msword"; "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"; "zip" -> "application/zip"
+                else -> mime ?: ""
+            }
+        }
 
         private fun imya(path: String): String {
             val s = path.replace(Regex("[^A-Za-z0-9_-]+"), "_").replace(Regex("^_+|_+$"), "")
@@ -67,6 +82,8 @@ class Karkas(private val a: MainActivity, val view: WebView) {
         s.mediaPlaybackRequiresUserGesture = false  // muted example clips loop on their own
         view.setBackgroundColor(0xFF0B0C0E.toInt())
         view.addJavascriptInterface(Most(), "ArgedaKarkas")
+        // pictures of works stored on the site load with the person's sign-in
+        try { CookieManager.getInstance().setAcceptThirdPartyCookies(view, true) } catch (ignored: Exception) {}
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(w: WebView, r: WebResourceRequest): Boolean = true
         }
@@ -111,7 +128,7 @@ class Karkas(private val a: MainActivity, val view: WebView) {
         if (u == null) return
         try {
             val old = JSONArray(prefs.getString("fayly", "[]")); val nov = JSONArray()
-            val f = JSONObject().put("uri", u.toString()).put("mime", mime ?: "")
+            val f = JSONObject().put("uri", u.toString()).put("mime", tipPoImeni(mime, name))
                 .put("name", name ?: "fayl").put("t", System.currentTimeMillis())
             nov.put(f)
             var i = 0
@@ -208,6 +225,151 @@ class Karkas(private val a: MainActivity, val view: WebView) {
         p.loadUrl(Uri.fromFile(f).toString())
     }
 
+    // ---------- «Мои файлы»: what is still in the phone, removing several at once ----------
+
+    /** false only when the phone surely no longer has the file (deleted in the gallery or the file manager). */
+    private val estKesh = HashMap<String, Pair<Boolean, Long>>()
+    private fun estVTelefone(uri: String): Boolean {
+        val now = System.currentTimeMillis()
+        synchronized(estKesh) { estKesh[uri]?.let { if (now - it.second < 30_000) return it.first } }
+        val r = estProverit(uri)
+        synchronized(estKesh) { estKesh[uri] = Pair(r, now) }
+        return r
+    }
+    private fun estProverit(uri: String): Boolean {
+        return try {
+            a.contentResolver.query(Uri.parse(uri), arrayOf("_id"), null, null, null)?.use { it.count > 0 } ?: false
+        } catch (e: SecurityException) { true } catch (e: IllegalArgumentException) { false } catch (e: Exception) { true }
+    }
+
+    private val faylyLock = Any()
+
+    /** Journal entries; "net" marks a file the phone no longer gives (deleted, or the app was reinstalled); types fixed for old entries. */
+    fun faylyVTelefone(): JSONArray {
+        val out = JSONArray()
+        try {
+            val arr = JSONArray(prefs.getString("fayly", "[]"))
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                if (!estVTelefone(o.optString("uri"))) o.put("net", true)
+                o.put("mime", tipPoImeni(o.optString("mime"), o.optString("name")))
+                out.put(o)
+            }
+        } catch (ignored: Exception) {}
+        return out
+    }
+
+    /** Takes entries off the list (the files themselves stay in the phone). The list before is kept for «Вернуть»,
+     *  every removed entry also goes to a hidden backup ("faylyKorz", last 300). */
+    fun ubratFayly(json: String?): Int {
+        val uris = HashSet<String>()
+        try { val q = JSONArray(json ?: "[]"); for (i in 0 until q.length()) q.optString(i).takeIf { it.isNotEmpty() }?.let { uris.add(it) } } catch (e: Exception) { return 0 }
+        if (uris.isEmpty()) return 0
+        synchronized(faylyLock) {
+            val bylo = prefs.getString("fayly", "[]") ?: "[]"
+            val arr = try { JSONArray(bylo) } catch (e: Exception) { return 0 }
+            val korz = try { JSONArray(prefs.getString("faylyKorz", "[]")) } catch (e: Exception) { JSONArray() }
+            val nov = JSONArray(); var n = 0
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                if (uris.contains(o.optString("uri"))) { n++; korz.put(JSONObject().put("t", System.currentTimeMillis()).put("x", o)) } else nov.put(o)
+            }
+            if (n == 0) return 0
+            val k2 = JSONArray(); for (i in maxOf(0, korz.length() - 300) until korz.length()) k2.put(korz.opt(i))
+            prefs.edit().putString("fayly", nov.toString()).putString("faylyOtmena", bylo).putString("faylyKorz", k2.toString()).apply()
+            return n
+        }
+    }
+
+    /** Undo the last removal: entries come back, files saved since stay on top. */
+    fun vernutFayly(): Boolean {
+        synchronized(faylyLock) {
+            val s = try { JSONArray(prefs.getString("faylyOtmena", null) ?: return false) } catch (e: Exception) { return false }
+            val cur = try { JSONArray(prefs.getString("fayly", "[]")) } catch (e: Exception) { JSONArray() }
+            val bylo = HashSet<String>(); for (i in 0 until s.length()) s.optJSONObject(i)?.let { bylo.add(it.optString("uri")) }
+            val o = JSONArray()
+            for (i in 0 until cur.length()) { val c = cur.optJSONObject(i) ?: continue; if (!bylo.contains(c.optString("uri"))) o.put(c) }
+            for (i in 0 until s.length()) if (o.length() < MAX_FILES) o.put(s.opt(i))
+            prefs.edit().putString("fayly", o.toString()).remove("faylyOtmena").apply()
+            return true
+        }
+    }
+
+    // ---------- works made on the site (its library), read with the site sign-in ----------
+
+    private fun zaprosSayt(put: String): Pair<Int, String> {
+        val c = URL("https://$HOST$put").openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 8000; c.readTimeout = 12000
+            c.setRequestProperty("Accept", "application/json")
+            CookieManager.getInstance().getCookie("https://$HOST/")?.let { c.setRequestProperty("Cookie", it) }
+            c.setRequestProperty("User-Agent", "ArgedaApp/" + (try { a.packageManager.getPackageInfo(a.packageName, 0).versionName } catch (e: Exception) { "" }))
+            val kod = c.responseCode
+            val txt = try { (if (kod < 400) c.inputStream else c.errorStream)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "" } catch (e: Exception) { "" }
+            return Pair(kod, txt)
+        } finally { c.disconnect() }
+    }
+
+    /** Any reasonable answer shape of the site library -> [{id,url,img,mime,nazv,tekst,t,razdel}] */
+    private fun spisokRabot(txt: String): JSONArray? {
+        val arr: JSONArray = try {
+            val t = txt.trim()
+            if (t.startsWith("[")) JSONArray(t) else {
+                val o = JSONObject(t)
+                fun najti(x: JSONObject, d: Int): JSONArray? {
+                    for (k in arrayOf("raboty", "fayly", "faily", "items", "spisok", "list", "data", "rows", "results", "zapisi")) {
+                        x.optJSONArray(k)?.let { return it }
+                        if (d < 2) x.optJSONObject(k)?.let { v -> najti(v, d + 1)?.let { return it } }
+                    }
+                    return null
+                }
+                najti(o, 0) ?: return null
+            }
+        } catch (e: Exception) { return null }
+        fun pole(x: JSONObject, vararg k: String): String {
+            for (n in k) { val v = x.opt(n); if (v is String && v.isNotEmpty() && v != "null") return v; if (v is Number) return v.toString() }
+            return ""
+        }
+        fun polnyy(u: String): String = if (u.startsWith("/") && !u.startsWith("//")) "https://$HOST$u" else u
+        fun vremya(s: String): Long {
+            if (s.isEmpty()) return 0
+            s.toLongOrNull()?.let { return if (it < 100000000000L) it * 1000 else it }
+            return try {
+                val f = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
+                f.timeZone = java.util.TimeZone.getTimeZone("UTC"); f.parse(s.take(19))?.time ?: 0
+            } catch (e: Exception) { 0 }
+        }
+        val out = JSONArray()
+        for (i in 0 until arr.length()) {
+            val x = arr.optJSONObject(i) ?: continue
+            var url = pole(x, "url", "fileUrl", "file_url", "faylUrl", "ssylka", "src", "resultUrl", "result_url", "mediaUrl", "audioUrl", "videoUrl", "imageUrl", "put", "path")
+            if (url.isEmpty()) for (k in arrayOf("urls", "fayly", "files", "rezultaty", "results")) {
+                val a2 = x.optJSONArray(k) ?: continue
+                val v = a2.opt(0)
+                url = if (v is String) v else (v as? JSONObject)?.let { pole(it, "url", "src", "fileUrl") } ?: ""
+                if (url.isNotEmpty()) break
+            }
+            val tekst = pole(x, "tekst", "text", "lyrics", "soderzhanie", "otvet")
+            if (url.isEmpty() && tekst.isEmpty()) continue
+            if (url.isNotEmpty() && !url.startsWith("https://") && !url.startsWith("/")) continue
+            var mime = pole(x, "mime", "mimeType", "mime_type", "contentType")
+            val tip = pole(x, "tip", "type", "vid", "kind", "razdel", "kategoriya").lowercase()
+            if (mime.isEmpty() || !mime.contains("/")) mime = when {
+                Regex("video|vide|rolik|kino|guby|klip").containsMatchIn(tip) -> "video/mp4"
+                Regex("muz|audio|pesn|song|golos|voice|ozvuch|zvuk").containsMatchIn(tip) -> "audio/mpeg"
+                Regex("kart|image|img|foto|photo|risun|infograf").containsMatchIn(tip) -> "image/jpeg"
+                Regex("tekst|text|chat|nastavnik|dokument|doc").containsMatchIn(tip) && url.isEmpty() -> "text/plain"
+                else -> tipPoImeni("", url).ifEmpty { if (url.isEmpty()) "text/plain" else "" }
+            }
+            out.put(JSONObject().put("id", pole(x, "id", "_id", "uuid").ifEmpty { url.ifEmpty { "t$i" } })
+                .put("url", polnyy(url)).put("img", polnyy(pole(x, "preview", "prevyu", "thumb", "thumbnail", "oblozhka", "poster", "cover", "img", "image")))
+                .put("mime", mime).put("nazv", pole(x, "nazv", "nazvanie", "title", "name", "prompt", "opisanie", "zapros"))
+                .put("tekst", if (url.isEmpty()) tekst.take(20000) else "").put("razdel", tip)
+                .put("t", vremya(pole(x, "createdAt", "created_at", "sozdano", "data", "date", "t", "vremya", "updatedAt"))))
+        }
+        return out
+    }
+
     // ---------- bridge for the shell page ----------
 
     // ---------- «Мои тексты» песен: общие с сайтом (/muzyka/api/teksty, вход по cookie сайта) ----------
@@ -294,7 +456,25 @@ class Karkas(private val a: MainActivity, val view: WebView) {
             }.start()
         }
 
-        @JavascriptInterface fun fayly(): String = prefs.getString("fayly", "[]") ?: "[]"
+        @JavascriptInterface fun fayly(): String = faylyVTelefone().toString()
+        @JavascriptInterface fun ubratFayly(json: String?): Int = this@Karkas.ubratFayly(json)
+        @JavascriptInterface fun vernutFayly(): Boolean = this@Karkas.vernutFayly()
+
+        /** Works from the site library (last answer is kept for offline). Answer: window.fSaytOtvet(list|null, kod). */
+        @JavascriptInterface fun faylySaytKesh(): String = prefs.getString("faylySayt", "") ?: ""
+        @JavascriptInterface fun faylySayt() {
+            Thread {
+                var otv = "null"; var kod = 0
+                for (put in arrayOf("/api/biblioteka/spisok", "/api/moi-fayly")) {
+                    try {
+                        val (k, txt) = zaprosSayt(put); kod = k
+                        if (k == 200) { val l = spisokRabot(txt); if (l != null) { otv = l.toString(); prefs.edit().putString("faylySayt", otv).apply(); break } }
+                        if (k == 401 || k == 403) break
+                    } catch (ignored: Exception) {}
+                }
+                jsOtvet("fSaytOtvet", otv, kod.toString())
+            }.start()
+        }
         @JavascriptInterface fun stranitsy(): String = prefs.getString("stranitsy", "[]") ?: "[]"
         @JavascriptInterface fun set(): Boolean = estSet(a)
         @JavascriptInterface fun temaSistemy(): String {

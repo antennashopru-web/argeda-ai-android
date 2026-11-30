@@ -571,6 +571,7 @@ class MainActivity : Activity() {
         slushatSet()
         val f = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(downloadDone, f, Context.RECEIVER_EXPORTED) else registerReceiver(downloadDone, f)
+        zagruzitSkachivaemye()
 
         web.setDownloadListener { url, ua, contentDisposition, mime, _ -> download(web, url, ua, contentDisposition, mime) }
 
@@ -789,10 +790,50 @@ class MainActivity : Activity() {
 
     private val openWhenDone = HashSet<Long>()
     private val nashi = HashMap<Long, String>()
+
+    /** Downloads in progress are kept on disk too: a download that ends while the app is closed
+     *  (or after Android recreated the screen) still gets into «Мои файлы». */
+    private fun sohranitSkachivaemye() {
+        try {
+            val o = JSONObject(); for ((k, v) in nashi) o.put(k.toString(), v)
+            getSharedPreferences("karkas", Context.MODE_PRIVATE).edit().putString("skachivayutsya", o.toString()).apply()
+        } catch (ignored: Exception) {}
+    }
+
+    private fun zagruzitSkachivaemye() {
+        try {
+            val o = JSONObject(getSharedPreferences("karkas", Context.MODE_PRIVATE).getString("skachivayutsya", "{}") ?: "{}")
+            for (k in o.keys()) k.toLongOrNull()?.let { if (!nashi.containsKey(it)) nashi[it] = o.optString(k) }
+        } catch (ignored: Exception) {}
+    }
+
+    /** Finished downloads whose «done» message was missed: record them now; failed ones are forgotten. */
+    private fun dozapisatSkachannye() {
+        if (nashi.isEmpty()) return
+        val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        var izm = false
+        for (id in nashi.keys.toList()) {
+            var status = -1
+            try {
+                dm.query(DownloadManager.Query().setFilterById(id))?.use { c ->
+                    if (c.moveToFirst()) status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                }
+            } catch (ignored: Exception) {}
+            when (status) {
+                DownloadManager.STATUS_SUCCESSFUL -> {
+                    val nm = nashi.remove(id); izm = true
+                    try { dm.getUriForDownloadedFile(id)?.let { karkas.zapisatFayl(it, dm.getMimeTypeForDownloadedFile(id), nm) } } catch (ignored: Exception) {}
+                }
+                DownloadManager.STATUS_FAILED, -1 -> { nashi.remove(id); openWhenDone.remove(id); izm = true }
+            }
+        }
+        if (izm) sohranitSkachivaemye()
+    }
     private val downloadDone = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             val id = i.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1)
             val nm = nashi.remove(id) ?: return
+            sohranitSkachivaemye()
             val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             val u = dm.getUriForDownloadedFile(id)
             val t = dm.getMimeTypeForDownloadedFile(id)
@@ -848,6 +889,7 @@ class MainActivity : Activity() {
             r.allowScanningByMediaScanner()
             val id = (getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(r)
             nashi[id] = name
+            sohranitSkachivaemye()
             val ml = m.lowercase(); val nl = name.lowercase()
             val doc = ml.contains("pdf") || nl.endsWith(".pdf") || ml.contains("msword") || ml.contains("officedocument") || ml.contains("ms-excel") ||
                     ml.contains("android.package-archive") || nl.endsWith(".apk")
@@ -1067,6 +1109,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume(); aktivno = true; PleerService.ui = this; pryamoy?.fon(false)
         obnovlenie?.let { it.posleNastroek(); it.proverit(false) }
+        dozapisatSkachannye()
     }
 
     override fun onDestroy() {

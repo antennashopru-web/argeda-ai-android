@@ -58,6 +58,19 @@ jobs:
             if ! gh release view "v$NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "VYPUSK=1" >> "$GITHUB_ENV"; fi
           fi
 
+      - name: Версия админского приложения и нужен ли его выпуск
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ACODE=$(grep -oP 'versionCode \K[0-9]+' admin/build.gradle)
+          ANAME=$(grep -oP 'versionName ["\x27]\K[^"\x27]+' admin/build.gradle)
+          echo "ADMIN_CODE=$ACODE" >> "$GITHUB_ENV"
+          echo "ADMIN_NAME=$ANAME" >> "$GITHUB_ENV"
+          if [ "$GITHUB_EVENT_NAME" = "push" ] || [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            BYLO=$(gh release download admin -R "$GITHUB_REPOSITORY" -p versiya-admin.json -O - 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["versionCode"])' 2>/dev/null || echo 0)
+            if [ "$BYLO" != "$ACODE" ]; then echo "ADMIN_VYPUSK=1" >> "$GITHUB_ENV"; fi
+          fi
+
       - name: Сборка
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -72,10 +85,13 @@ jobs:
           if [ "${{ github.event_name }}" = "pull_request" ] || [ -n "$BEZ_PODPISI" ]; then
             gradle --no-daemon assembleDebug
             cp app/build/outputs/apk/debug/app-debug.apk ARGEDA-AI-test.apk
+            cp admin/build/outputs/apk/debug/admin-debug.apk ARGEDA-Admin-test.apk
           else
             gradle --no-daemon assembleRelease
             cp app/build/outputs/apk/release/app-release.apk ARGEDA-AI.apk
             "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs ARGEDA-AI.apk | grep -E 'SHA-256'
+            cp admin/build/outputs/apk/release/admin-release.apk ARGEDA-Admin.apk
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs ARGEDA-Admin.apk | grep -E 'SHA-256'
           fi
 
       - name: Файл версии для сайта
@@ -90,12 +106,27 @@ jobs:
           PY
           cat versiya.json
 
+      - name: Файл версии админского приложения
+        if: env.ADMIN_VYPUSK == '1' && env.BEZ_PODPISI != '1'
+        run: |
+          CHTO=$(git log -1 --format=%s)
+          python3 - <<PY
+          import json, os
+          json.dump({"versionCode": int(os.environ["ADMIN_CODE"]), "versionName": os.environ["ADMIN_NAME"],
+                     "url": "https://github.com/${{ github.repository }}/releases/download/admin/ARGEDA-Admin.apk",
+                     "chto": """$CHTO""".strip()},
+                    open("versiya-admin.json", "w"), ensure_ascii=False, indent=2)
+          PY
+          cat versiya-admin.json
+
       - uses: actions/upload-artifact@v4
         with:
           name: apk
           path: |
             ARGEDA-AI*.apk
+            ARGEDA-Admin*.apk
             versiya.json
+            versiya-admin.json
           if-no-files-found: ignore
 
       - name: Выпуск в Releases
@@ -109,3 +140,19 @@ jobs:
           files: |
             ARGEDA-AI.apk
             versiya.json
+
+      # Админское приложение — отдельный выпуск с меткой admin. Он не «последний»,
+      # чтобы обычное приложение ARGEDA AI по-прежнему брало обновления из своего выпуска.
+      - name: Выпуск админского приложения
+        if: env.ADMIN_VYPUSK == '1' && env.BEZ_PODPISI != '1'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: admin
+          target_commitish: ${{ github.sha }}
+          make_latest: false
+          prerelease: true
+          name: ARGEDA Админ
+          body: "Приложение для админа сайта ai.argeda.ru. Последняя версия: ${{ env.ADMIN_NAME }}. Скачать: ARGEDA-Admin.apk"
+          files: |
+            ARGEDA-Admin.apk
+            versiya-admin.json
